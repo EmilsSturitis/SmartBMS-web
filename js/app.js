@@ -542,8 +542,6 @@ function renderOverview(now) {
   $("ovCount").textContent = `${s.online.length}/${packs.length} online`;
   $("btnConnectAll").hidden = packs.every((p) => conns.isRunning(p.id));
 
-  const charging = s.online.filter((p) => packState(p, now, cfg.interval)[0].startsWith("charging")).length;
-  const full = s.online.filter((p) => p.charge.fullAt != null).length;
   const ttfs = s.online.map((p) => timeToFull(p.data)).filter((x) => x != null);
   const time = s.total_i < -0.5
     ? tile("Runtime at this load", fmtDuration(s.rem_ah / -s.total_i))
@@ -554,7 +552,6 @@ function renderOverview(now) {
       s.total_i > 0.5 ? "charging" : s.total_i < -0.5 ? "discharging" : "idle"),
     tile("Total power", `${s.total_p >= 0 ? "+" : ""}${s.total_p.toFixed(0)} W`),
     time,
-    tile("Charging", `${charging} / ${packs.length}`, full ? "good" : "info", full ? `${full} full` : ""),
   ].join("");
 
   const order = { crit: 0, warn: 1 };
