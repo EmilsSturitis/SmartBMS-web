@@ -14,10 +14,6 @@
 <body>
   <header class="top">
     <div class="brand"><img src="icons/icon.svg" alt="" width="22" height="22"> Smart BMS</div>
-    <div class="seg" id="modeSeg" role="radiogroup" aria-label="Mode">
-      <button type="button" data-mode="bank" role="radio">Bank</button>
-      <button type="button" data-mode="table" role="radio">Charging</button>
-    </div>
     <button type="button" class="icon-btn" id="btnMenu" aria-label="Menu">☰</button>
   </header>
 
@@ -46,9 +42,10 @@
         <div class="tiles" id="ovTiles"></div>
         <div class="alerts" id="ovAlerts"></div>
         <div class="cards" id="ovCards"></div>
-        <div class="charts two">
-          <figure class="chart"><figcaption id="ovC1t"></figcaption><canvas id="ovC1"></canvas></figure>
-          <figure class="chart"><figcaption id="ovC2t"></figcaption><canvas id="ovC2"></canvas></figure>
+        <div class="charts three">
+          <figure class="chart"><figcaption>State of charge (%)</figcaption><canvas id="ovSoc"></canvas></figure>
+          <figure class="chart"><figcaption>Current per pack (A)</figcaption><canvas id="ovCur"></canvas></figure>
+          <figure class="chart"><figcaption>Load share (bar = actual, | = expected by capacity)</figcaption><canvas id="ovShare"></canvas></figure>
         </div>
       </div>
     </section>

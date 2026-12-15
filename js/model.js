@@ -10,8 +10,6 @@ export const COLORS = {
 export const SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef", "#eb6263"];
 export const LEVEL_COLOR = { good: COLORS.good, warn: COLORS.warn, crit: COLORS.crit, info: COLORS.text, muted: COLORS.muted };
 
-export const MODE_BANK = "bank", MODE_TABLE = "table";
-
 export const fmt = (v, unit = "", p = 2) => (v == null || Number.isNaN(v) ? "–" : `${v.toFixed(p)}${unit}`);
 
 export function socLevel(soc) {
@@ -101,11 +99,16 @@ export function timeToFull(d) {
   return Math.max(0, d.nominal_ah - d.remaining_ah) / cur;
 }
 
-export function summarize(packs, mode, now, interval, limitV) {
+/** Packs in parallel are recognised by a shared discharge load: load share,
+ *  its alerts and the voltage-spread alert only apply then (on a charging
+ *  table the packs charge individually and sit at different voltages). */
+export const SHARED_LOAD_A = 2;
+
+export function summarize(packs, now, interval, limitV) {
   const on = packs.filter((p) => p.online(now, interval));
   const s = {
     online: on, total_i: 0, total_p: 0, rem_ah: 0, cap_ah: 0, soc: null,
-    v_spread: null, v_min: null, v_max: null, shares: [], alerts: [],
+    v_spread: null, v_min: null, v_max: null, shares: [], alerts: [], parallel: false,
   };
   for (const p of on) {
     const d = p.data;
@@ -124,14 +127,15 @@ export function summarize(packs, mode, now, interval, limitV) {
   // load sharing: expected share proportional to capacity of packs with output on
   const sharing = on.filter((p) => p.data.discharge_fet !== false);
   const cap = sharing.reduce((a, p) => a + (p.data.nominal_ah || 0), 0);
-  if (sharing.length >= 2 && Math.abs(s.total_i) > 2 && cap) {
+  s.parallel = sharing.length >= 2 && s.total_i < -SHARED_LOAD_A && cap > 0;
+  if (s.parallel) {
     for (const p of sharing) s.shares.push([p, (p.data.current || 0) / s.total_i, (p.data.nominal_ah || 0) / cap]);
   }
   for (const p of packs) {
     const [label, level] = packState(p, now, interval);
     const plain = label.includes(": ") ? label.split(": ").slice(1).join(": ") : label;
     if (level === "crit") {
-      const extra = mode === MODE_BANK && label.includes("discharge MOS") ? " – the other packs carry its load" : "";
+      const extra = s.parallel && label.includes("discharge MOS") ? " – the other packs carry its load" : "";
       s.alerts.push(["crit", `${p.name}: ${plain}${extra}`, `crit:${p.id}:${plain}`]);
     } else if (level === "warn" && p.online(now, interval)) {
       s.alerts.push(["warn", `${p.name}: ${plain}`, `warn:${p.id}:${plain}`]);
@@ -139,7 +143,7 @@ export function summarize(packs, mode, now, interval, limitV) {
       s.alerts.push(["warn", `${p.name}: no data (out of range?)`, `off:${p.id}`]);
     }
   }
-  if (mode === MODE_BANK) {
+  if (s.parallel) {
     for (const [p, act, exp] of s.shares) {
       if (exp && Math.abs(act - exp) > 0.25 * exp) {
         s.alerts.push(["warn", `${p.name} carries ${(act * 100).toFixed(0)} % of the current ` +

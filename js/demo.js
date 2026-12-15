@@ -2,7 +2,7 @@
 // JBD BMS emulator, so demo packs run through the real JbdProtocol code
 // (framing, checksums, factory mode, read-back verified writes, MOS reset).
 import { JbdProtocol, JBD_ERROR_COUNTERS, toU16 } from "./protocol.js";
-import { MODE_BANK } from "./model.js";
+export const SCENARIO_BANK = "bank", SCENARIO_CHARGING = "charging";
 
 // 15s Li-ion, 47.7 Ah, like a Natrix pack
 const OCV = [[0.0, 3.0], [0.05, 3.3], [0.1, 3.45], [0.2, 3.55], [0.4, 3.62], [0.5, 3.67],
@@ -74,13 +74,13 @@ export class DemoPackSim {
 
 export class DemoWorld {
   static ACCEL = 10; // simulated seconds per real second
-  constructor() { this.scenario = MODE_BANK; this.packs = new Map(); this.tSim = 0; this.tLast = null; }
+  constructor() { this.scenario = SCENARIO_BANK; this.packs = new Map(); this.tSim = 0; this.tLast = null; }
   pack(idx) {
     if (!this.packs.has(idx)) { const p = new DemoPackSim(idx); this.packs.set(idx, p); this.initState(p); }
     return this.packs.get(idx);
   }
   initState(p) {
-    p.soc = this.scenario === MODE_BANK ? 0.86 : [0.32, 0.61, 0.9, 0.47, 0.75][p.idx % 5];
+    p.soc = this.scenario === SCENARIO_BANK ? 0.86 : [0.32, 0.61, 0.9, 0.47, 0.75][p.idx % 5];
     p.current = 0; p.cv_since = null; p.done = false;
   }
   setScenario(s) {
@@ -93,7 +93,7 @@ export class DemoWorld {
     if (!dts) return;
     this.tSim += dts;
     const packs = [...this.packs.values()];
-    if (this.scenario === MODE_BANK) {
+    if (this.scenario === SCENARIO_BANK) {
       const load = -(22 + 14 * Math.sin(this.tSim / 700)); // A, discharging
       const live = packs.filter((p) => p.mos_on && !p.mosLock);
       // parallel bus: one bus voltage V; pack current I = (V - E) / R

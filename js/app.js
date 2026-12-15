@@ -1,10 +1,11 @@
 // app.js - Smart BMS web app (Web Bluetooth). Port of bms_gui.py.
 import { JBD_PARAMS, PARAM_BY_KEY, PARAM_GROUPS, planChanges, power } from "./protocol.js";
 import {
-  Pack, MODE_BANK, MODE_TABLE, SERIES, LEVEL_COLOR, fmt, fmtDuration, socLevel, packState, timeToFull,
+  Pack, SERIES, LEVEL_COLOR, fmt, fmtDuration, socLevel, packState, timeToFull,
   summarize, parallelCheck, historyText, packCsv, isoLocal,
 } from "./model.js";
 import { Connections, bluetoothAvailable, bluetoothState } from "./ble.js";
+import { SCENARIO_BANK, SCENARIO_CHARGING } from "./demo.js";
 import { lineChart, cellBars, shareBars } from "./charts.js";
 
 const APP_VERSION = "web-1.0";
@@ -20,22 +21,24 @@ const demoCount = params.has("demo") ? Math.max(1, Math.min(7, parseInt(params.g
 const persist = !demoCount; // ?demo=N is a throwaway session, like the desktop --demo
 
 const cfg = Object.assign(
-  { mode: MODE_BANK, interval: 2, limitV: 0.5, wake: false, notify: false, sound: true, packs: [] },
+  { interval: 2, limitV: 0.5, wake: false, notify: false, sound: true, packs: [] },
   persist ? loadCfg() : {},
 );
-if (params.get("mode") === MODE_TABLE || params.get("mode") === MODE_BANK) cfg.mode = params.get("mode");
+delete cfg.mode; // the bank / charging switch is gone (old saved setting)
+// demo only: ?demo=N&scenario=charging simulates a charging table instead of a UGV bank
+const scenario = ["charging", "table"].includes(params.get("scenario") || params.get("mode")) ? SCENARIO_CHARGING : SCENARIO_BANK;
 
 let packs = persist
   ? cfg.packs.map((j) => new Pack(j))
   : Array.from({ length: demoCount }, (_, k) => new Pack({
-    id: `demo${k}`, name: cfg.mode === MODE_BANK ? `UGV-${k + 1}` : `Pack ${k + 1}`, demo: k, slot: k,
+    id: `demo${k}`, name: scenario === SCENARIO_BANK ? `UGV-${k + 1}` : `Pack ${k + 1}`, demo: k, slot: k,
   }));
 let current = "overview";
 let activeAlerts = new Set();
 let dirty = true;
 
 const conns = new Connections(onEvent);
-conns.setDemoScenario(cfg.mode);
+conns.setDemoScenario(scenario);
 
 function loadCfg() {
   try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; }
@@ -49,7 +52,7 @@ const packById = (id) => packs.find((p) => p.id === id);
 const freeSlot = () => { const used = new Set(packs.map((p) => p.slot)); let s = 0; while (used.has(s)) s++; return s; };
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const nextName = () => {
-  const base = cfg.mode === MODE_BANK ? "UGV-" : "Pack ";
+  const base = "Pack ";
   let n = packs.length + 1;
   while (packs.some((p) => p.name === base + n)) n++;
   return base + n;
@@ -74,11 +77,10 @@ function onEvent(kind, id, payload) {
     p.data = payload; p.lastUpdate = now;
     p.hist.add(payload, now);
     if (p.link !== "off") p.link = "online";
-    if (p.charge.update(payload, now) && cfg.mode === MODE_TABLE) {
+    if (p.charge.update(payload, now)) {
       alertUser(`✓  ${p.name} is fully charged`, "good", `full:${p.id}`);
     }
-    const s = summarize(packs, cfg.mode, now, cfg.interval, cfg.limitV);
-    checkAlerts(s);
+    checkAlerts(summarize(packs, now, cfg.interval, cfg.limitV));
   }
   dirty = true;
 }
@@ -354,8 +356,7 @@ async function readErrors(p) {
 async function resetErrors(p) {
   if (!needOnline(p)) return;
   const active = p.data?.alarms?.length ? p.data.alarms.join(", ") : "none";
-  const bank = cfg.mode === MODE_BANK
-    ? "<p class='warnbox'>This pack is in the UGV bank: its output joins the parallel bus immediately.</p>" : "";
+  const bank = "<p class='warnbox'>If this pack is connected in parallel with others (UGV bank), its output joins the bus immediately.</p>";
   const ok = await box(`Reset errors – ${p.name}`,
     `<p>Pack: <b>${esc(p.name)}</b> (${esc(p.address)})<br>Active protection: <b>${esc(active)}</b></p>
      <p>This switches charge <b>and</b> discharge MOS on and clears a software MOS lock.
@@ -533,38 +534,30 @@ function series(list, get) {
 }
 
 function renderOverview(now) {
-  const s = summarize(packs, cfg.mode, now, cfg.interval, cfg.limitV);
+  const s = summarize(packs, now, cfg.interval, cfg.limitV);
   $("ovEmpty").hidden = packs.length > 0;
   $("ovBody").hidden = packs.length === 0;
   if (!packs.length) return;
-  $("ovTitle").textContent = cfg.mode === MODE_BANK ? `UGV bank · ${packs.length} in parallel` : `Charging table · ${packs.length} packs`;
+  $("ovTitle").textContent = `${packs.length} pack${packs.length > 1 ? "s" : ""}`;
   $("ovCount").textContent = `${s.online.length}/${packs.length} online`;
   $("btnConnectAll").hidden = packs.every((p) => conns.isRunning(p.id));
 
   const [pv, plevel, psub] = parallelCheck(s, cfg.limitV);
-  let tiles;
-  if (cfg.mode === MODE_BANK) {
-    const hours = s.total_i < -0.5 ? s.rem_ah / -s.total_i : null;
-    tiles = [
-      tile("Bank state of charge", fmt(s.soc, " %", 0), socLevel(s.soc), `${s.rem_ah.toFixed(1)} / ${s.cap_ah.toFixed(1)} Ah`),
-      tile("Total current", `${s.total_i >= 0 ? "+" : ""}${s.total_i.toFixed(1)} A`, "info",
-        s.total_i > 0.5 ? "charging" : s.total_i < -0.5 ? "discharging" : "idle"),
-      tile("Total power", `${s.total_p >= 0 ? "+" : ""}${s.total_p.toFixed(0)} W`),
-      tile("Runtime at this load", hours ? fmtDuration(hours) : "–"),
-      tile("Pack voltage spread", pv, plevel, plevel === "good" ? "✓ packs balanced" : plevel === "crit" ? "✗ check fuses / connectors" : psub),
-    ];
-  } else {
-    const charging = s.online.filter((p) => packState(p, now, cfg.interval)[0].startsWith("charging")).length;
-    const full = s.online.filter((p) => p.charge.fullAt != null).length;
-    const ttfs = s.online.map((p) => timeToFull(p.data)).filter((x) => x != null);
-    tiles = [
-      tile("Charging", `${charging} / ${packs.length}`),
-      tile("Full", `${full} / ${packs.length}`, full ? "good" : "info"),
-      tile("All full in", ttfs.length ? "≈ " + fmtDuration(Math.max(...ttfs)) : "–"),
-      tile("Parallel check", pv, plevel, psub),
-    ];
-  }
-  $("ovTiles").innerHTML = tiles.join("");
+  const charging = s.online.filter((p) => packState(p, now, cfg.interval)[0].startsWith("charging")).length;
+  const full = s.online.filter((p) => p.charge.fullAt != null).length;
+  const ttfs = s.online.map((p) => timeToFull(p.data)).filter((x) => x != null);
+  const time = s.total_i < -0.5
+    ? tile("Runtime at this load", fmtDuration(s.rem_ah / -s.total_i))
+    : tile("All full in", ttfs.length ? "≈ " + fmtDuration(Math.max(...ttfs)) : "–");
+  $("ovTiles").innerHTML = [
+    tile("State of charge", fmt(s.soc, " %", 0), socLevel(s.soc), `${s.rem_ah.toFixed(1)} / ${s.cap_ah.toFixed(1)} Ah`),
+    tile("Total current", `${s.total_i >= 0 ? "+" : ""}${s.total_i.toFixed(1)} A`, "info",
+      s.total_i > 0.5 ? "charging" : s.total_i < -0.5 ? "discharging" : "idle"),
+    tile("Total power", `${s.total_p >= 0 ? "+" : ""}${s.total_p.toFixed(0)} W`),
+    time,
+    tile("Charging", `${charging} / ${packs.length}`, full ? "good" : "info", full ? `${full} full` : ""),
+    tile("Parallel check", pv, plevel, psub),
+  ].join("");
 
   const order = { crit: 0, warn: 1 };
   const alerts = [...s.alerts].sort((a, b) => (order[a[0]] ?? 2) - (order[b[0]] ?? 2));
@@ -594,12 +587,11 @@ function renderOverview(now) {
       html += `<div class="addr">${esc(p.address)}</div><div class="addr">${esc(p.status)}</div>`;
     } else {
       const rows = [["Voltage", fmt(d.voltage, " V")], ["Current", fmt(d.current, " A")]];
-      if (cfg.mode === MODE_BANK) {
-        const sh = s.shares.find(([q]) => q === p);
-        rows.push(["Share", sh ? `${(sh[1] * 100).toFixed(0)} %` : "–"]);
-      } else {
-        const ttf = timeToFull(d);
-        rows.push(["Full in", p.charge.fullAt ? "done" : ttf == null ? "–" : (d.soc || 0) >= 99 ? "topping off" : fmtDuration(ttf)]);
+      const sh = s.shares.find(([q]) => q === p);
+      if (sh) rows.push(["Share", `${(sh[1] * 100).toFixed(0)} %`]);
+      const ttf = timeToFull(d);
+      if (p.charge.fullAt || ttf != null) {
+        rows.push(["Full in", p.charge.fullAt ? "done" : (d.soc || 0) >= 99 ? "topping off" : fmtDuration(ttf)]);
       }
       rows.push(["Cells", d.cells.length ? `${Math.min(...d.cells).toFixed(3)}–${Math.max(...d.cells).toFixed(3)} V` : "–"]);
       rows.push(["T max", d.temps.length ? `${Math.max(...d.temps).toFixed(1)} °C` : "–"]);
@@ -611,17 +603,10 @@ function renderOverview(now) {
     c.innerHTML = html;
   }
 
-  if (cfg.mode === MODE_BANK) {
-    $("ovC1t").textContent = "Current per pack (A)";
-    lineChart($("ovC1"), series(packs, (r) => r.i), { unit: "A", zero: true, legend: true });
-    $("ovC2t").textContent = "Load share (bar = actual, | = expected by capacity)";
-    shareBars($("ovC2"), s.shares.map(([p, a, e]) => ({ name: p.name, color: p.color, actual: a, expected: e })));
-  } else {
-    $("ovC1t").textContent = "State of charge (%)";
-    lineChart($("ovC1"), series(packs, (r) => r.soc), { unit: "%", legend: true });
-    $("ovC2t").textContent = "Charge current (A)";
-    lineChart($("ovC2"), series(packs, (r) => r.i), { unit: "A", zero: true, legend: true });
-  }
+  lineChart($("ovSoc"), series(packs, (r) => r.soc), { unit: "%", legend: true });
+  lineChart($("ovCur"), series(packs, (r) => r.i), { unit: "A", zero: true, legend: true });
+  $("ovShare").closest("figure").hidden = !s.shares.length; // only while packs share a load
+  if (s.shares.length) shareBars($("ovShare"), s.shares.map(([p, a, e]) => ({ name: p.name, color: p.color, actual: a, expected: e })));
 }
 
 function renderPack(p, now) {
@@ -682,7 +667,6 @@ function renderPack(p, now) {
 
 function render() {
   const now = Date.now();
-  for (const b of $("modeSeg").children) b.setAttribute("aria-checked", String(b.dataset.mode === cfg.mode));
   renderTabs();
   if (current === "overview") renderOverview(now);
   else { const p = packById(current); if (p) renderPack(p, now); else select("overview"); }
@@ -704,16 +688,6 @@ window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTi
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
-for (const b of $("modeSeg").children) {
-  b.onclick = () => {
-    if (cfg.mode === b.dataset.mode) return;
-    cfg.mode = b.dataset.mode;
-    conns.setDemoScenario(cfg.mode);
-    activeAlerts.clear();
-    save(); dirty = true;
-  };
-}
-
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-action]")?.dataset.action;
   if (!a) return;
@@ -769,10 +743,11 @@ $("optClear").onclick = () => { for (const p of packs) { p.hist.clear(); p.charg
 function showHelp() {
   info("Help", `<p><b>Add your packs:</b> Menu → Batteries → <i>Add battery</i>, pick the BMS in Chrome's list
     (try <i>show all devices</i> if it isn't listed). Rename them (UGV-1, UGV-2…). Close the phone's BMS app first.</p>
-    <p><b>Bank:</b> packs in parallel on the UGV – bank SOC, total current, runtime, load share and
-    alarms when a pack faults, drops out or carries too little current.</p>
-    <p><b>Charging:</b> packs charged individually – time to full, a notice when each is full, and the
-    <b>parallel check</b>: whether the voltages are close enough to connect them together.</p>
+    <p><b>Overview:</b> total state of charge, current and power, runtime at the present load
+    (or time until all are full while charging), and the <b>parallel check</b>: whether the pack voltages
+    are close enough to connect them together. A notice when a pack is full or faults.</p>
+    <p><b>Packs in parallel</b> (UGV bank): while 2+ packs share a discharge load the app also shows how the
+    current is shared and warns when a pack carries too little (fuse, connectors) or drops out.</p>
     <p><b>Install:</b> Chrome menu → <i>Add to Home screen</i> / <i>Install app</i>. It then opens full screen and works offline.</p>
     <p class="muted">Polling stops when the screen is off. Turn on “Keep the screen on” in Options for unattended charging.</p>
     <p class="muted">Version ${APP_VERSION} · <a href="https://github.com/EmilsSturitis/SmartBMS-web" style="color:var(--accent)">source</a></p>`);

@@ -112,7 +112,7 @@ try {
     click($("boxOk"));
     if (!(await until(() => !/FAULT/.test(txt("pkState")), 8000, "fault cleared"))) {
       const p = W.smartbms.packs[0];
-      log(`  state=${txt("pkState")} age=${Date.now() - p.lastUpdate} alarms=${JSON.stringify(p.data.alarms)} dfet=${p.data.discharge_fet} hist=${p.hist.length} current=${W.smartbms.cfg.mode}`);
+      log(`  state=${txt("pkState")} age=${Date.now() - p.lastUpdate} alarms=${JSON.stringify(p.data.alarms)} dfet=${p.data.discharge_fet} hist=${p.hist.length}`);
       const t1 = W.smartbms.ticks; await sleep(1000);
       log(`  ticks=${t1}->${W.smartbms.ticks} lastFull age=${Date.now() - W.smartbms.lastFull} dirty=${W.smartbms.dirty} vis=${D.visibilityState} now=${Date.now()}`);
       try { W.smartbms.render(); log("  manual render ok -> state=" + txt("pkState")); } catch (e) { log("  manual render threw: " + e.stack); }
@@ -123,7 +123,6 @@ try {
   });
 
   await step("batteries", async () => {
-    click(D.querySelector('[data-mode="table"]'));
     click($("btnMenu"));
     click(D.querySelector('#dlgMenu [data-action="batteries"]'));
     ok($("dlgBatteries").open, "batteries open");
@@ -139,7 +138,9 @@ try {
   await step("overview", async () => {
     $("dlgBatteries").close();
     click(D.querySelector("#tabs .tab"));
-    await until(() => /Charging table · 3 packs/.test(txt("ovTitle")), 3000, "table overview");
+    await until(() => txt("ovTitle") === "3 packs", 3000, "overview title");
+    ok(!D.querySelector("[data-mode]"), "no bank / charging switch");
+    ok(/Parallel check/.test(txt("ovTiles")) && /State of charge/.test(txt("ovTiles")), "combined tiles");
     await until(() => /3\/3 online/.test(txt("ovCount")), 6000, "3 online");
     ok($("ovCards").children.length === 3, "3 cards");
     click($("ovCards").children[2]);

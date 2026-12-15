@@ -183,7 +183,7 @@ export function shareBars(canvas, shares) {
   const c = setup(canvas);
   if (!c) return;
   const { ctx, w, h } = c;
-  if (!shares.length) return message(ctx, w, h, "needs 2+ packs and > 2 A");
+  if (!shares.length) return message(ctx, w, h, "shown while 2+ packs share a discharge load");
   const left = 70, right = 46, rowH = Math.min(34, (h - 10) / shares.length);
   ctx.translate(0, Math.max(0, (h - 10 - rowH * shares.length) / 2)); // centre the rows
   const maxv = Math.max(...shares.flatMap((s) => [s.actual, s.expected])) * 1.1 || 1;
