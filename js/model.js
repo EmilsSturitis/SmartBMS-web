@@ -99,16 +99,16 @@ export function timeToFull(d) {
   return Math.max(0, d.nominal_ah - d.remaining_ah) / cur;
 }
 
-/** Packs in parallel are recognised by a shared discharge load: load share,
- *  its alerts and the voltage-spread alert only apply then (on a charging
- *  table the packs charge individually and sit at different voltages). */
+/** Packs in parallel are recognised by a shared discharge load: load share
+ *  and its alerts only apply then (on a charging table the packs charge
+ *  individually). */
 export const SHARED_LOAD_A = 2;
 
-export function summarize(packs, now, interval, limitV) {
+export function summarize(packs, now, interval) {
   const on = packs.filter((p) => p.online(now, interval));
   const s = {
     online: on, total_i: 0, total_p: 0, rem_ah: 0, cap_ah: 0, soc: null,
-    v_spread: null, v_min: null, v_max: null, shares: [], alerts: [], parallel: false,
+    shares: [], alerts: [], parallel: false,
   };
   for (const p of on) {
     const d = p.data;
@@ -118,12 +118,6 @@ export function summarize(packs, now, interval, limitV) {
     s.cap_ah += d.nominal_ah || 0;
   }
   if (s.cap_ah) s.soc = (100 * s.rem_ah) / s.cap_ah;
-  const volts = on.filter((p) => p.data.voltage != null);
-  if (volts.length >= 2) {
-    s.v_min = volts.reduce((a, b) => (b.data.voltage < a.data.voltage ? b : a));
-    s.v_max = volts.reduce((a, b) => (b.data.voltage > a.data.voltage ? b : a));
-    s.v_spread = s.v_max.data.voltage - s.v_min.data.voltage;
-  }
   // load sharing: expected share proportional to capacity of packs with output on
   const sharing = on.filter((p) => p.data.discharge_fet !== false);
   const cap = sharing.reduce((a, p) => a + (p.data.nominal_ah || 0), 0);
@@ -149,9 +143,6 @@ export function summarize(packs, now, interval, limitV) {
         s.alerts.push(["warn", `${p.name} carries ${(act * 100).toFixed(0)} % of the current ` +
           `(expected ${(exp * 100).toFixed(0)} %) – check its fuse and connectors`, `share:${p.id}`]);
       }
-    }
-    if (s.v_spread != null && s.v_spread > limitV) {
-      s.alerts.push(["warn", `Pack voltages differ by ${s.v_spread.toFixed(2)} V while in parallel – a pack may be disconnected`, "spread"]);
     }
   }
   return s;

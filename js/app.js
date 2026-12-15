@@ -21,10 +21,10 @@ const demoCount = params.has("demo") ? Math.max(1, Math.min(7, parseInt(params.g
 const persist = !demoCount; // ?demo=N is a throwaway session, like the desktop --demo
 
 const cfg = Object.assign(
-  { interval: 2, limitV: 0.5, wake: false, notify: false, sound: true, packs: [] },
+  { interval: 2, wake: false, notify: false, sound: true, packs: [] },
   persist ? loadCfg() : {},
 );
-delete cfg.mode; // the bank / charging switch is gone (old saved setting)
+delete cfg.mode; delete cfg.limitV; // removed settings (bank / charging switch, voltage alert)
 // demo only: ?demo=N&scenario=charging simulates a charging table instead of a UGV bank
 const scenario = ["charging", "table"].includes(params.get("scenario") || params.get("mode")) ? SCENARIO_CHARGING : SCENARIO_BANK;
 
@@ -80,7 +80,7 @@ function onEvent(kind, id, payload) {
     if (p.charge.update(payload, now)) {
       alertUser(`✓  ${p.name} is fully charged`, "good", `full:${p.id}`);
     }
-    checkAlerts(summarize(packs, now, cfg.interval, cfg.limitV));
+    checkAlerts(summarize(packs, now, cfg.interval));
   }
   dirty = true;
 }
@@ -534,7 +534,7 @@ function series(list, get) {
 }
 
 function renderOverview(now) {
-  const s = summarize(packs, now, cfg.interval, cfg.limitV);
+  const s = summarize(packs, now, cfg.interval);
   $("ovEmpty").hidden = packs.length > 0;
   $("ovBody").hidden = packs.length === 0;
   if (!packs.length) return;
@@ -716,7 +716,6 @@ $("dlgBatteries").addEventListener("close", () => { dirty = true; });
 
 function openOptions() {
   $("optInterval").value = cfg.interval;
-  $("optLimit").value = cfg.limitV;
   $("optWake").checked = cfg.wake;
   $("optNotify").checked = cfg.notify;
   $("optSound").checked = cfg.sound;
@@ -726,7 +725,6 @@ $("optInterval").onchange = (e) => {
   const v = Number(e.target.value);
   if (v >= 1 && v <= 60) { cfg.interval = v; save(); for (const p of packs) if (conns.isRunning(p.id)) startPack(p); } else e.target.value = cfg.interval;
 };
-$("optLimit").onchange = (e) => { const v = Number(e.target.value); if (v > 0 && v <= 5) { cfg.limitV = v; save(); dirty = true; } else e.target.value = cfg.limitV; };
 $("optWake").onchange = (e) => { cfg.wake = e.target.checked; save(); applyWake(); };
 $("optSound").onchange = (e) => { cfg.sound = e.target.checked; save(); };
 $("optNotify").onchange = async (e) => {

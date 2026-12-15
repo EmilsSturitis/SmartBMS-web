@@ -218,23 +218,22 @@ await section("model: charge tracker, pack state, summary alerts", () => {
   const now = Date.now();
   const mk = (id, d) => Object.assign(new Pack({ id, name: id }), { link: "online", lastUpdate: now, data: { ...emptyData(), nominal_ah: 47.7, remaining_ah: 40, charge_fet: true, discharge_fet: true, ...d } });
   const a = mk("A", { voltage: 58.1, current: -12 }), b = mk("B", { voltage: 58.0, current: -12 }), cc = mk("C", { voltage: 58.0, current: -2, discharge_fet: true });
-  let s = summarize([a, b, cc], now, 2, 0.5);
+  let s = summarize([a, b, cc], now, 2);
   ok(s.alerts.some(([lv, txt]) => lv === "warn" && txt.startsWith("C carries 8 %")), "low share flagged");
-  ok(!s.alerts.some(([, , k]) => k === "spread"), "spread ok");
   cc.data.discharge_fet = false;
   eq(packState(cc, now, 2), ["FAULT: discharge MOS off", "crit"], "MOS off is a fault");
-  s = summarize([a, b, cc], now, 2, 0.5);
+  s = summarize([a, b, cc], now, 2);
   ok(s.alerts.some(([lv, txt]) => lv === "crit" && txt.includes("other packs carry its load")), "bank fault text");
   b.data.voltage = 57.0;
-  s = summarize([a, b], now, 2, 0.5);
-  ok(s.alerts.some(([, , k]) => k === "spread"), "spread alert while sharing a load");
+  s = summarize([a, b], now, 2);
+  eq(s.alerts, [], "no alert for different pack voltages");
 
-  // charging table: packs charge individually at different voltages -> no load share, no spread alert
+  // charging table: packs charge individually -> no load share alerts
   const t1 = mk("T1", { voltage: 54.5, current: 9.5 }), t2 = mk("T2", { voltage: 61.9, current: 2.0 });
-  s = summarize([t1, t2], now, 2, 0.5);
-  eq([s.parallel, s.shares.length, s.alerts.length], [false, 0, 0], "charging table: no share / spread alerts");
+  s = summarize([t1, t2], now, 2);
+  eq([s.parallel, s.shares.length, s.alerts.length], [false, 0, 0], "charging table: no share alerts");
   t2.data.discharge_fet = false;
-  s = summarize([t1, t2], now, 2, 0.5);
+  s = summarize([t1, t2], now, 2);
   ok(s.alerts.some(([lv, txt]) => lv === "crit" && txt === "T2: discharge MOS off"), "fault without bank wording when not sharing");
   a.lastUpdate = now - 60000;
   eq(packState(a, now, 2), ["no data", "warn"], "stale");
