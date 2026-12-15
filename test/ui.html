@@ -142,7 +142,7 @@ try {
     ok(!D.querySelector("[data-mode]"), "no bank / charging switch");
     ok(!/Parallel check/.test(txt("ovTiles")) && /State of charge/.test(txt("ovTiles")), "tiles without parallel check");
     ok(!D.getElementById("ovShare") && !/Share/.test(txt("ovCards")), "no load share");
-    const eq4 = D.querySelectorAll("#ovTiles .tile").length; ok(eq4 === 4 && !/Charging/.test(txt("ovTiles")), "4 tiles, no charging count: " + eq4);
+    const eq4 = D.querySelectorAll("#ovTiles .tile").length; ok(eq4 === 3 && !/Charging|Runtime|All full/.test(txt("ovTiles")), "3 tiles: " + eq4);
     await until(() => /3\/3 online/.test(txt("ovCount")), 6000, "3 online");
     ok($("ovCards").children.length === 3, "3 cards");
     click($("ovCards").children[2]);

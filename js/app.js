@@ -542,16 +542,11 @@ function renderOverview(now) {
   $("ovCount").textContent = `${s.online.length}/${packs.length} online`;
   $("btnConnectAll").hidden = packs.every((p) => conns.isRunning(p.id));
 
-  const ttfs = s.online.map((p) => timeToFull(p.data)).filter((x) => x != null);
-  const time = s.total_i < -0.5
-    ? tile("Runtime at this load", fmtDuration(s.rem_ah / -s.total_i))
-    : tile("All full in", ttfs.length ? "≈ " + fmtDuration(Math.max(...ttfs)) : "–");
   $("ovTiles").innerHTML = [
     tile("State of charge", fmt(s.soc, " %", 0), socLevel(s.soc), `${s.rem_ah.toFixed(1)} / ${s.cap_ah.toFixed(1)} Ah`),
     tile("Total current", `${s.total_i >= 0 ? "+" : ""}${s.total_i.toFixed(1)} A`, "info",
       s.total_i > 0.5 ? "charging" : s.total_i < -0.5 ? "discharging" : "idle"),
     tile("Total power", `${s.total_p >= 0 ? "+" : ""}${s.total_p.toFixed(0)} W`),
-    time,
   ].join("");
 
   const order = { crit: 0, warn: 1 };
@@ -732,8 +727,8 @@ $("optClear").onclick = () => { for (const p of packs) { p.hist.clear(); p.charg
 function showHelp() {
   info("Help", `<p><b>Add your packs:</b> Menu → Batteries → <i>Add battery</i>, pick the BMS in Chrome's list
     (try <i>show all devices</i> if it isn't listed). Rename them (UGV-1, UGV-2…). Close the phone's BMS app first.</p>
-    <p><b>Overview:</b> total state of charge, current and power, runtime at the present load
-    (or time until all are full while charging). A notice when a pack is full or faults.</p>
+    <p><b>Overview:</b> total state of charge, current and power, a card per pack (with time to full
+    while charging), and a notice when a pack is full or faults.</p>
     <p><b>Install:</b> Chrome menu → <i>Add to Home screen</i> / <i>Install app</i>. It then opens full screen and works offline.</p>
     <p class="muted">Polling stops when the screen is off. Turn on “Keep the screen on” in Options for unattended charging.</p>
     <p class="muted">Version ${APP_VERSION} · <a href="https://github.com/EmilsSturitis/SmartBMS-web" style="color:var(--accent)">source</a></p>`);

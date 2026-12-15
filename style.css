@@ -79,6 +79,13 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 /* overview */
 .ov-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+#ovTiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 420px) {
+  #ovTiles { gap: 6px; }
+  #ovTiles .tile { padding: 8px; }
+  #ovTiles .lab, #ovTiles .sub { font-size: 12px; }
+  #ovTiles .val { font-size: 17px; }
+}
 .tile { background: var(--panel); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
 .tile .lab { color: var(--muted); font-size: 13px; }
 .tile .val { font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

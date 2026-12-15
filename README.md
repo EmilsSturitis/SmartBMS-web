@@ -11,8 +11,8 @@ https://emilssturitis.github.io/SmartBMS-web/?demo=3 (charging table:
 - Menu → Batteries → *Add battery*, pick the BMS in Chrome's list (use *show
   all devices* if it isn't listed). Close the phone's BMS app first: each BMS
   accepts only one connection.
-- One overview for all packs: total state of charge, current, power, runtime
-  (or time until all are full while charging), a notice when a pack is full
+- One overview for all packs: total state of charge, current, power, a card
+  per pack (with time to full while charging), a notice when a pack is full
   or faults, and a warning when a pack drops out.
 - Per pack: dashboard, error history, error reset, BMS settings (range and
   consistency checks, read-back verified writes), CSV export.
