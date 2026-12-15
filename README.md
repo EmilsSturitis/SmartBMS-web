@@ -1,0 +1,25 @@
+# Smart BMS – web app
+
+Monitor and configure JBD / Xiaoxiang and Daly smart BMS over Bluetooth from
+Chrome on Android (also Chrome / Edge on Windows, macOS, ChromeOS).
+
+**Open:** https://emilssturitis.github.io/SmartBMS-web/ in Chrome, then
+Chrome menu → *Add to Home screen* / *Install app*. Try it without hardware:
+https://emilssturitis.github.io/SmartBMS-web/?demo=3
+
+- Menu → Batteries → *Add battery*, pick the BMS in Chrome's list (use *show
+  all devices* if it isn't listed). Close the phone's BMS app first: each BMS
+  accepts only one connection.
+- **Bank** mode for packs in parallel (bank SOC, runtime, load share, alarms),
+  **Charging** mode for packs charged individually (time to full, a notice
+  when full, parallel check before connecting them together).
+- Per pack: dashboard, error history, error reset, BMS settings (range and
+  consistency checks, read-back verified writes), CSV export.
+- Polls only while the app is open and the screen is on (Options → *Keep the
+  screen on*). Not on iPhone: Safari has no Web Bluetooth.
+
+Run locally: `python3 -m http.server 8000`, open http://localhost:8000.
+Tests: `test/run.sh` (headless Chrome).
+
+This repository is published from the `web/` folder of the main project;
+changes are made there.

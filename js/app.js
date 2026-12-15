@@ -775,7 +775,7 @@ function showHelp() {
     <b>parallel check</b>: whether the voltages are close enough to connect them together.</p>
     <p><b>Install:</b> Chrome menu → <i>Add to Home screen</i> / <i>Install app</i>. It then opens full screen and works offline.</p>
     <p class="muted">Polling stops when the screen is off. Turn on “Keep the screen on” in Options for unattended charging.</p>
-    <p class="muted">Version ${APP_VERSION} · <a href="https://github.com/EmilsSturitis/SmartBMSapp" style="color:var(--accent)">source</a></p>`);
+    <p class="muted">Version ${APP_VERSION} · <a href="https://github.com/EmilsSturitis/SmartBMS-web" style="color:var(--accent)">source</a></p>`);
 }
 
 // ---------------------------------------------------------------------------
