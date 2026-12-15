@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>running…</title>
+<style>
+  body { margin: 0; background: #000; color: #e6e9ef; font: 12px monospace; display: flex; }
+  iframe { width: 412px; height: 900px; border: 0; flex: none; }
+  pre { margin: 0; padding: 6px; white-space: pre-wrap; }
+</style></head>
+<body><iframe id="app" src="../index.html?demo=2&view=1"></iframe><pre id="out"></pre>
+<script type="module">
+// Drives the real app (demo packs -> emulated JBD BMS) through its buttons and dialogs.
+// ?stop=<step> leaves the app at that step, for screenshots.
+const stop = new URLSearchParams(location.search).get("stop");
+const out = document.getElementById("out");
+let pass = 0, fail = 0;
+const log = (s) => { out.textContent += s + "\n"; };
+const ok = (c, msg) => { if (c) pass++; else { fail++; log("FAIL " + msg); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = document.getElementById("app");
+await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+const W = frame.contentWindow, D = frame.contentDocument, $ = (id) => D.getElementById(id);
+W.addEventListener("error", (e) => log("APP ERROR " + e.message + " " + e.filename + ":" + e.lineno));
+W.addEventListener("unhandledrejection", (e) => log("APP REJECTION " + (e.reason?.stack || e.reason)));
+const click = (el) => el.dispatchEvent(new W.MouseEvent("click", { bubbles: true }));
+const txt = (id) => $(id).textContent;
+async function until(cond, ms = 8000, what = "condition") {
+  const t = Date.now();
+  while (Date.now() - t < ms) { if (cond()) return true; await sleep(50); }
+  ok(false, `timeout waiting for ${what}`);
+  return false;
+}
+const finish = () => {
+  log(`${fail ? "FAILED" : "PASSED"}: ${pass} passed, ${fail} failed`);
+  document.title = fail ? `FAIL ${fail}` : `PASS ${pass}`;
+};
+const step = async (name, fn) => {
+  const f0 = fail;
+  try { await fn(); } catch (e) { fail++; log(`FAIL ${name}: ${e.stack || e}`); }
+  log(`${fail === f0 ? "ok " : "BAD"} ${name}`);
+  if (stop === name) { finish(); throw "stopped"; }
+};
+
+try {
+  await step("connects and shows data", async () => {
+    await until(() => !$("pkBody").hidden && txt("pkSoc").includes("%"), 8000, "pack data");
+    ok(/connected/.test(txt("pkStatus")), "status connected: " + txt("pkStatus"));
+    ok(D.querySelectorAll("#tabs .tab").length === 3, "3 tabs");
+  });
+
+  await step("errors", async () => {
+    click($("pkErrors"));
+    await until(() => $("dlgBox").open, 5000, "errors dialog");
+    ok(txt("boxTitle") === "Error history – UGV-1", txt("boxTitle"));
+    ok($("boxBody").querySelectorAll("tr").length === 11, "11 counters");
+    click($("boxOk"));
+    await until(() => !$("dlgBox").open);
+    await until(() => /no events recorded/.test(txt("pkInfo")), 2000, "history shown on dashboard");
+  });
+
+  await step("settings", async () => {
+    click($("pkSettings"));
+    await until(() => /Loaded from BMS/.test(txt("setMsg")), 6000, "settings loaded");
+    const inp = (k) => $("setGroups").querySelector(`input[data-key="${k}"]`);
+    ok(inp("chg_ot").value === "65.0", "chg_ot 65.0: " + inp("chg_ot").value);
+    ok(inp("dsg_oc").value === "105.00", "dsg_oc 105.00: " + inp("dsg_oc").value);
+    inp("chg_ot").value = "60";
+    inp("dsg_oc").value = "90,5"; // comma decimal from a phone keyboard
+    inp("chg_ot").dispatchEvent(new W.Event("input", { bubbles: true }));
+    ok(inp("chg_ot").closest(".field").classList.contains("changed"), "changed field highlighted");
+    click($("setApply"));
+    await until(() => $("dlgBox").open, 3000, "confirm");
+  });
+
+  await step("confirm-write", async () => {
+    const body = $("boxBody").textContent;
+    ok(/charge over-temp65\.0 °C → 60\.0 °C/.test(body), "diff listed: " + body.slice(0, 120));
+    ok(/max discharge current105\.00 A → 90\.50 A/.test(body), "current diff listed");
+    ok(/Never set a current limit/.test(body), "current warning");
+    click($("boxOk"));
+    await until(() => /Written and saved/.test(txt("setMsg")), 8000, "written");
+    const sim = W.smartbms.conns.world.pack(0);
+    ok(sim.params[0x18][0] === 0x0d && sim.params[0x18][1] === 0x03, "chg_ot 60 °C saved in BMS (0d03)");
+    ok((sim.params[0x29][0] & 0x80) === 0x80, "dsg_oc kept negative convention");
+  });
+
+  await step("refused", async () => {
+    const inp = $("setGroups").querySelector('input[data-key="chg_ot_rel"]');
+    inp.value = "70";
+    click($("setApply"));
+    await until(() => $("dlgBox").open && txt("boxTitle") === "Refusing to write", 3000, "refusal");
+    ok(/charge over-temp must be above its release/.test(txt("boxBody")), "rule text");
+  });
+
+  await step("close-settings", async () => {
+    click($("boxOk"));
+    await until(() => !$("dlgBox").open && $("dlgSettings").open);
+    $("dlgSettings").close();
+  });
+
+  await step("fault", async () => {
+    click($("pkFault"));
+    await until(() => /FAULT/.test(txt("pkState")), 6000, "fault state");
+    ok(/software MOS lock/.test(txt("pkInfo")), "protection shows lock");
+    ok(!$("notice").hidden && /FAULT/.test(txt("noticeText")), "fault notice");
+    ok(D.querySelector("#tabs .tab.active .mark.crit"), "tab marked ✖");
+  });
+
+  await step("reset", async () => {
+    click($("pkReset"));
+    await until(() => $("dlgBox").open, 3000, "reset confirm");
+    ok(txt("boxTitle") === "Reset errors – UGV-1", "reset confirm title: " + txt("boxTitle") + " / " + txt("boxBody").slice(0, 80));
+    ok(/output will be live/.test(txt("boxBody")) && /UGV bank/.test(txt("boxBody")), "bank warning in reset dialog");
+    click($("boxOk"));
+    if (!(await until(() => !/FAULT/.test(txt("pkState")), 8000, "fault cleared"))) {
+      const p = W.smartbms.packs[0];
+      log(`  state=${txt("pkState")} age=${Date.now() - p.lastUpdate} alarms=${JSON.stringify(p.data.alarms)} dfet=${p.data.discharge_fet} hist=${p.hist.length} current=${W.smartbms.cfg.mode}`);
+      const t1 = W.smartbms.ticks; await sleep(1000);
+      log(`  ticks=${t1}->${W.smartbms.ticks} lastFull age=${Date.now() - W.smartbms.lastFull} dirty=${W.smartbms.dirty} vis=${D.visibilityState} now=${Date.now()}`);
+      try { W.smartbms.render(); log("  manual render ok -> state=" + txt("pkState")); } catch (e) { log("  manual render threw: " + e.stack); }
+      log(`  status=${p.status} link=${p.link} box=${$("dlgBox").open} ${txt("boxTitle")} sim=${JSON.stringify({ lock: W.smartbms.conns.world.pack(0).mosLock, on: W.smartbms.conns.world.pack(0).mos_on })}`);
+    }
+    ok(/ON/.test($("pkInfo").children[1].textContent), "discharge MOS ON");
+    await until(() => $("notice").hidden || !/FAULT/.test(txt("noticeText")), 4000, "fault notice cleared");
+  });
+
+  await step("batteries", async () => {
+    click(D.querySelector('[data-mode="table"]'));
+    click($("btnMenu"));
+    click(D.querySelector('#dlgMenu [data-action="batteries"]'));
+    ok($("dlgBatteries").open, "batteries open");
+    const name = $("battList").querySelector("input");
+    name.value = "Front";
+    name.dispatchEvent(new W.Event("change"));
+    ok(D.querySelector("#tabs .tab.active").textContent.includes("Front"), "tab renamed");
+    click(D.querySelector('#dlgBatteries [data-action="demo"]'));
+    ok($("battList").children.length === 3, "demo pack added");
+    await until(() => D.querySelectorAll("#tabs .tab").length === 4, 2000, "4 tabs");
+  });
+
+  await step("overview", async () => {
+    $("dlgBatteries").close();
+    click(D.querySelector("#tabs .tab"));
+    await until(() => /Charging table · 3 packs/.test(txt("ovTitle")), 3000, "table overview");
+    await until(() => /3\/3 online/.test(txt("ovCount")), 6000, "3 online");
+    ok($("ovCards").children.length === 3, "3 cards");
+    click($("ovCards").children[2]);
+    ok(!$("viewPack").hidden && txt("pkName") === "Demo 3", "card opens pack");
+    click(D.querySelector("#tabs .tab"));
+  });
+  finish();
+} catch (e) { if (e !== "stopped") { fail++; log("FAIL " + e); finish(); } }
+</script></body></html>

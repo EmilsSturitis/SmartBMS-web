@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12161c">
+  <meta name="description" content="Monitor and configure JBD / Xiaoxiang and Daly smart BMS over Bluetooth from Chrome">
+  <title>Smart BMS</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="icons/icon.svg" alt="" width="22" height="22"> Smart BMS</div>
+    <div class="seg" id="modeSeg" role="radiogroup" aria-label="Mode">
+      <button type="button" data-mode="bank" role="radio">Bank</button>
+      <button type="button" data-mode="table" role="radio">Charging</button>
+    </div>
+    <button type="button" class="icon-btn" id="btnMenu" aria-label="Menu">☰</button>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Views"></nav>
+  <div class="banner" id="banner" hidden></div>
+  <div class="notice" id="notice" role="status" hidden><span id="noticeText"></span><button type="button" class="icon-btn small" id="noticeClose" aria-label="Dismiss">✕</button></div>
+
+  <main>
+    <!-- Overview ---------------------------------------------------------->
+    <section id="viewOverview">
+      <div class="empty" id="ovEmpty" hidden>
+        <p class="big">No batteries yet</p>
+        <p class="muted">Add your packs once; the app remembers them and reconnects next time.</p>
+        <div class="row center">
+          <button type="button" class="btn primary" data-action="add">Add battery</button>
+          <button type="button" class="btn" data-action="demo">Try the demo</button>
+        </div>
+      </div>
+      <div id="ovBody">
+        <div class="ov-head">
+          <h1 id="ovTitle"></h1>
+          <span class="muted" id="ovCount"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn small" id="btnConnectAll">Connect all</button>
+        </div>
+        <div class="tiles" id="ovTiles"></div>
+        <div class="alerts" id="ovAlerts"></div>
+        <div class="cards" id="ovCards"></div>
+        <div class="charts two">
+          <figure class="chart"><figcaption id="ovC1t"></figcaption><canvas id="ovC1"></canvas></figure>
+          <figure class="chart"><figcaption id="ovC2t"></figcaption><canvas id="ovC2"></canvas></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- One pack ------------------------------------------------------------>
+    <section id="viewPack" hidden>
+      <div class="pack-head">
+        <span class="swatch" id="pkSwatch"></span>
+        <div class="grow">
+          <h1 id="pkName"></h1>
+          <div class="muted small-text" id="pkStatus"></div>
+        </div>
+        <button type="button" class="btn" id="pkConnect"></button>
+      </div>
+      <div class="empty" id="pkNoData" hidden><p class="big">No data yet</p><p class="muted" id="pkNoDataSub"></p></div>
+      <div id="pkBody">
+        <div class="pk-top">
+          <div class="ring" id="pkRing"><div class="ring-in"><b id="pkSoc"></b><span id="pkState"></span></div></div>
+          <div class="tiles compact" id="pkTiles"></div>
+        </div>
+        <div class="panel info-grid" id="pkInfo"></div>
+        <figure class="chart cells"><figcaption id="pkCellsT"></figcaption><canvas id="pkCells"></canvas></figure>
+        <div class="charts three">
+          <figure class="chart"><figcaption>Voltage</figcaption><canvas id="pkCV"></canvas></figure>
+          <figure class="chart"><figcaption>Current</figcaption><canvas id="pkCI"></canvas></figure>
+          <figure class="chart"><figcaption>Temperature</figcaption><canvas id="pkCT"></canvas></figure>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="pkErrors">Errors</button>
+        <button type="button" class="btn" id="pkReset">Reset errors</button>
+        <button type="button" class="btn" id="pkSettings">BMS settings</button>
+        <button type="button" class="btn" id="pkCsv">Export CSV</button>
+        <button type="button" class="btn ghost" id="pkFault" hidden>Simulate fault (demo)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Menu -------------------------------------------------------------------->
+  <dialog id="dlgMenu" class="sheet">
+    <form method="dialog">
+      <h2>Menu</h2>
+      <div class="menu">
+        <button type="button" class="btn" data-action="batteries">Batteries…</button>
+        <button type="button" class="btn" data-action="connectAll">Connect all</button>
+        <button type="button" class="btn" data-action="disconnectAll">Disconnect all</button>
+        <button type="button" class="btn" data-action="csvAll">Export CSV (all packs)</button>
+        <button type="button" class="btn" data-action="options">Options…</button>
+        <button type="button" class="btn" data-action="help">Help</button>
+      </div>
+      <div class="row end"><button class="btn">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- Batteries ---------------------------------------------------------------->
+  <dialog id="dlgBatteries" class="sheet wide">
+    <form method="dialog">
+      <h2>Batteries</h2>
+      <p class="muted small-text">Close the phone's BMS app first: each BMS accepts only one connection.
+        The list and names are saved on this device.</p>
+      <div id="battList" class="batt-list"></div>
+      <div class="row wrap">
+        <button type="button" class="btn primary" data-action="add">Add battery</button>
+        <button type="button" class="btn" data-action="addAll">Add (show all devices)</button>
+        <button type="button" class="btn" data-action="demo">Add demo pack</button>
+      </div>
+      <p class="muted small-text" id="battNote"></p>
+      <div class="row end"><button class="btn">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- Options ------------------------------------------------------------------>
+  <dialog id="dlgOptions" class="sheet">
+    <form method="dialog" id="optForm">
+      <h2>Options</h2>
+      <label class="field"><span>Poll interval</span><input type="number" id="optInterval" min="1" max="60" step="0.5" inputmode="decimal"><span class="unit">s</span></label>
+      <label class="field"><span>Parallel limit</span><input type="number" id="optLimit" min="0.05" max="5" step="0.05" inputmode="decimal"><span class="unit">V</span></label>
+      <label class="check"><input type="checkbox" id="optWake"> Keep the screen on while the app is open</label>
+      <label class="check"><input type="checkbox" id="optNotify"> System notification when a pack is full or faults</label>
+      <label class="check"><input type="checkbox" id="optSound"> Beep and vibrate on alerts</label>
+      <p class="muted small-text">The phone stops polling when the screen turns off or the app goes to the background.
+        Keep the screen on for unattended charging.</p>
+      <div class="row end"><button type="button" class="btn" id="optClear">Clear history</button><button class="btn primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- BMS settings ---------------------------------------------------------------->
+  <dialog id="dlgSettings" class="sheet wide">
+    <form method="dialog" id="setForm">
+      <h2 id="setTitle">BMS settings</h2>
+      <p id="setMsg" class="muted small-text"></p>
+      <div id="setGroups" class="set-groups"></div>
+      <div class="row end">
+        <button type="button" class="btn" id="setReload">Reload</button>
+        <span class="grow"></span>
+        <button class="btn">Close</button>
+        <button type="button" class="btn primary" id="setApply">Apply changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirm / info -------------------------------------------------------------->
+  <dialog id="dlgBox" class="sheet">
+    <form method="dialog">
+      <h2 id="boxTitle"></h2>
+      <div id="boxBody" class="box-body"></div>
+      <div class="row end">
+        <button class="btn" value="cancel" id="boxCancel">Cancel</button>
+        <button class="btn primary" value="ok" id="boxOk">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
