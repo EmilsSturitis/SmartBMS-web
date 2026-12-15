@@ -177,27 +177,3 @@ export function cellBars(canvas, cells, balancing = [], color = "#338ced") {
     if (n <= 24 || k % 2 === 0) ctx.fillText(String(k + 1), x + bwi / 2, top + ph + 4);
   });
 }
-
-/** shares: [{name, color, actual, expected}] in fractions */
-export function shareBars(canvas, shares) {
-  const c = setup(canvas);
-  if (!c) return;
-  const { ctx, w, h } = c;
-  if (!shares.length) return message(ctx, w, h, "shown while 2+ packs share a discharge load");
-  const left = 70, right = 46, rowH = Math.min(34, (h - 10) / shares.length);
-  ctx.translate(0, Math.max(0, (h - 10 - rowH * shares.length) / 2)); // centre the rows
-  const maxv = Math.max(...shares.flatMap((s) => [s.actual, s.expected])) * 1.1 || 1;
-  const X = (v) => left + (v / maxv) * (w - left - right);
-  ctx.font = `12px ${FONT}`; ctx.textBaseline = "middle";
-  shares.forEach((s, k) => {
-    const y = 5 + k * rowH + rowH / 2;
-    ctx.fillStyle = COLORS.text; ctx.textAlign = "right";
-    ctx.fillText(s.name, left - 8, y);
-    ctx.fillStyle = s.color;
-    ctx.fillRect(left, y - rowH * 0.28, Math.max(0, X(s.actual) - left), rowH * 0.56);
-    ctx.strokeStyle = COLORS.text; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(X(s.expected), y - rowH * 0.42); ctx.lineTo(X(s.expected), y + rowH * 0.42); ctx.stroke();
-    ctx.fillStyle = COLORS.text; ctx.textAlign = "left";
-    ctx.fillText(`${(s.actual * 100).toFixed(0)} %`, Math.max(X(s.actual), X(s.expected)) + 6, y);
-  });
-}

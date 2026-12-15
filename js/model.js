@@ -99,16 +99,11 @@ export function timeToFull(d) {
   return Math.max(0, d.nominal_ah - d.remaining_ah) / cur;
 }
 
-/** Packs in parallel are recognised by a shared discharge load: load share
- *  and its alerts only apply then (on a charging table the packs charge
- *  individually). */
-export const SHARED_LOAD_A = 2;
-
 export function summarize(packs, now, interval) {
   const on = packs.filter((p) => p.online(now, interval));
   const s = {
     online: on, total_i: 0, total_p: 0, rem_ah: 0, cap_ah: 0, soc: null,
-    shares: [], alerts: [], parallel: false,
+    alerts: [],
   };
   for (const p of on) {
     const d = p.data;
@@ -118,31 +113,15 @@ export function summarize(packs, now, interval) {
     s.cap_ah += d.nominal_ah || 0;
   }
   if (s.cap_ah) s.soc = (100 * s.rem_ah) / s.cap_ah;
-  // load sharing: expected share proportional to capacity of packs with output on
-  const sharing = on.filter((p) => p.data.discharge_fet !== false);
-  const cap = sharing.reduce((a, p) => a + (p.data.nominal_ah || 0), 0);
-  s.parallel = sharing.length >= 2 && s.total_i < -SHARED_LOAD_A && cap > 0;
-  if (s.parallel) {
-    for (const p of sharing) s.shares.push([p, (p.data.current || 0) / s.total_i, (p.data.nominal_ah || 0) / cap]);
-  }
   for (const p of packs) {
     const [label, level] = packState(p, now, interval);
     const plain = label.includes(": ") ? label.split(": ").slice(1).join(": ") : label;
     if (level === "crit") {
-      const extra = s.parallel && label.includes("discharge MOS") ? " – the other packs carry its load" : "";
-      s.alerts.push(["crit", `${p.name}: ${plain}${extra}`, `crit:${p.id}:${plain}`]);
+      s.alerts.push(["crit", `${p.name}: ${plain}`, `crit:${p.id}:${plain}`]);
     } else if (level === "warn" && p.online(now, interval)) {
       s.alerts.push(["warn", `${p.name}: ${plain}`, `warn:${p.id}:${plain}`]);
     } else if (p.link !== "off" && !p.online(now, interval) && p.lastUpdate != null) { // had data, lost it
       s.alerts.push(["warn", `${p.name}: no data (out of range?)`, `off:${p.id}`]);
-    }
-  }
-  if (s.parallel) {
-    for (const [p, act, exp] of s.shares) {
-      if (exp && Math.abs(act - exp) > 0.25 * exp) {
-        s.alerts.push(["warn", `${p.name} carries ${(act * 100).toFixed(0)} % of the current ` +
-          `(expected ${(exp * 100).toFixed(0)} %) – check its fuse and connectors`, `share:${p.id}`]);
-      }
     }
   }
   return s;

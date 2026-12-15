@@ -13,8 +13,7 @@ https://emilssturitis.github.io/SmartBMS-web/?demo=3 (charging table:
   accepts only one connection.
 - One overview for all packs: total state of charge, current, power, runtime
   (or time until all are full while charging), a notice when a pack is full
-  or faults. While 2+ packs share a discharge load (UGV bank) it also shows the load share and
-  warns when a pack carries too little or drops out.
+  or faults, and a warning when a pack drops out.
 - Per pack: dashboard, error history, error reset, BMS settings (range and
   consistency checks, read-back verified writes), CSV export.
 - Polls only while the app is open and the screen is on (Options → *Keep the

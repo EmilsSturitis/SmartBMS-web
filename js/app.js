@@ -6,7 +6,7 @@ import {
 } from "./model.js";
 import { Connections, bluetoothAvailable, bluetoothState } from "./ble.js";
 import { SCENARIO_BANK, SCENARIO_CHARGING } from "./demo.js";
-import { lineChart, cellBars, shareBars } from "./charts.js";
+import { lineChart, cellBars } from "./charts.js";
 
 const APP_VERSION = "web-1.0";
 const CFG_KEY = "smartbms.config.v1";
@@ -585,8 +585,6 @@ function renderOverview(now) {
       html += `<div class="addr">${esc(p.address)}</div><div class="addr">${esc(p.status)}</div>`;
     } else {
       const rows = [["Voltage", fmt(d.voltage, " V")], ["Current", fmt(d.current, " A")]];
-      const sh = s.shares.find(([q]) => q === p);
-      if (sh) rows.push(["Share", `${(sh[1] * 100).toFixed(0)} %`]);
       const ttf = timeToFull(d);
       if (p.charge.fullAt || ttf != null) {
         rows.push(["Full in", p.charge.fullAt ? "done" : (d.soc || 0) >= 99 ? "topping off" : fmtDuration(ttf)]);
@@ -603,8 +601,6 @@ function renderOverview(now) {
 
   lineChart($("ovSoc"), series(packs, (r) => r.soc), { unit: "%", legend: true });
   lineChart($("ovCur"), series(packs, (r) => r.i), { unit: "A", zero: true, legend: true });
-  $("ovShare").closest("figure").hidden = !s.shares.length; // only while packs share a load
-  if (s.shares.length) shareBars($("ovShare"), s.shares.map(([p, a, e]) => ({ name: p.name, color: p.color, actual: a, expected: e })));
 }
 
 function renderPack(p, now) {
@@ -741,8 +737,6 @@ function showHelp() {
     (try <i>show all devices</i> if it isn't listed). Rename them (UGV-1, UGV-2…). Close the phone's BMS app first.</p>
     <p><b>Overview:</b> total state of charge, current and power, runtime at the present load
     (or time until all are full while charging). A notice when a pack is full or faults.</p>
-    <p><b>Packs in parallel</b> (UGV bank): while 2+ packs share a discharge load the app also shows how the
-    current is shared and warns when a pack carries too little (fuse, connectors) or drops out.</p>
     <p><b>Install:</b> Chrome menu → <i>Add to Home screen</i> / <i>Install app</i>. It then opens full screen and works offline.</p>
     <p class="muted">Polling stops when the screen is off. Turn on “Keep the screen on” in Options for unattended charging.</p>
     <p class="muted">Version ${APP_VERSION} · <a href="https://github.com/EmilsSturitis/SmartBMS-web" style="color:var(--accent)">source</a></p>`);
