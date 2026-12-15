@@ -157,14 +157,6 @@ export function summarize(packs, now, interval, limitV) {
   return s;
 }
 
-/** -> [value, level, sub] for the parallel-check tile. */
-export function parallelCheck(s, limitV) {
-  if (s.v_spread == null) return ["–", "muted", "needs 2+ packs online"];
-  if (s.v_spread <= limitV) return [`Δ ${s.v_spread.toFixed(2)} V`, "good", `✓ OK to connect in parallel (≤ ${limitV} V)`];
-  return [`Δ ${s.v_spread.toFixed(2)} V`, "crit",
-    `✗ Do NOT connect: ${s.v_max.name} ${s.v_max.data.voltage.toFixed(2)} V vs ${s.v_min.name} ${s.v_min.data.voltage.toFixed(2)} V`];
-}
-
 export function historyText(errCounts) {
   if (errCounts == null) return "– (tap Errors)";
   const hits = errCounts.filter(([, n]) => n).map(([name, n]) => `${n}× ${name}`);

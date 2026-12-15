@@ -2,7 +2,7 @@
 import { JBD_PARAMS, PARAM_BY_KEY, PARAM_GROUPS, planChanges, power } from "./protocol.js";
 import {
   Pack, SERIES, LEVEL_COLOR, fmt, fmtDuration, socLevel, packState, timeToFull,
-  summarize, parallelCheck, historyText, packCsv, isoLocal,
+  summarize, historyText, packCsv, isoLocal,
 } from "./model.js";
 import { Connections, bluetoothAvailable, bluetoothState } from "./ble.js";
 import { SCENARIO_BANK, SCENARIO_CHARGING } from "./demo.js";
@@ -542,7 +542,6 @@ function renderOverview(now) {
   $("ovCount").textContent = `${s.online.length}/${packs.length} online`;
   $("btnConnectAll").hidden = packs.every((p) => conns.isRunning(p.id));
 
-  const [pv, plevel, psub] = parallelCheck(s, cfg.limitV);
   const charging = s.online.filter((p) => packState(p, now, cfg.interval)[0].startsWith("charging")).length;
   const full = s.online.filter((p) => p.charge.fullAt != null).length;
   const ttfs = s.online.map((p) => timeToFull(p.data)).filter((x) => x != null);
@@ -556,7 +555,6 @@ function renderOverview(now) {
     tile("Total power", `${s.total_p >= 0 ? "+" : ""}${s.total_p.toFixed(0)} W`),
     time,
     tile("Charging", `${charging} / ${packs.length}`, full ? "good" : "info", full ? `${full} full` : ""),
-    tile("Parallel check", pv, plevel, psub),
   ].join("");
 
   const order = { crit: 0, warn: 1 };
@@ -744,8 +742,7 @@ function showHelp() {
   info("Help", `<p><b>Add your packs:</b> Menu → Batteries → <i>Add battery</i>, pick the BMS in Chrome's list
     (try <i>show all devices</i> if it isn't listed). Rename them (UGV-1, UGV-2…). Close the phone's BMS app first.</p>
     <p><b>Overview:</b> total state of charge, current and power, runtime at the present load
-    (or time until all are full while charging), and the <b>parallel check</b>: whether the pack voltages
-    are close enough to connect them together. A notice when a pack is full or faults.</p>
+    (or time until all are full while charging). A notice when a pack is full or faults.</p>
     <p><b>Packs in parallel</b> (UGV bank): while 2+ packs share a discharge load the app also shows how the
     current is shared and warns when a pack carries too little (fuse, connectors) or drops out.</p>
     <p><b>Install:</b> Chrome menu → <i>Add to Home screen</i> / <i>Install app</i>. It then opens full screen and works offline.</p>
